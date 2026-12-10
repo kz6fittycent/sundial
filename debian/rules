@@ -13,6 +13,9 @@ override_dh_auto_configure:
 	mkdir -p $(CARGO_HOME)
 	printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "%s"\n' \
 		"$(CURDIR)/vendor" > $(CARGO_HOME)/config.toml
+	# dpkg-source drops the crates' *.orig files on unpacking, so stop Cargo checking
+	# per-file checksums (as Debian's own Rust packages do); the crate hash stays.
+	sed -i 's/"files":{[^}]*}/"files":{}/' vendor/*/.cargo-checksum.json
 
 override_dh_auto_build:
 	cargo build --release --offline --locked -p sundial -p sundial-agent
