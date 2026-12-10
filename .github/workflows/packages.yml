@@ -1,10 +1,14 @@
 # On a push to master with a new version in Cargo.toml: build the .deb (Ubuntu
-# 26.04) and .rpm (Fedora 45), publish them as GitHub release vX.Y.Z, and upload
-# the source package to ppa:jimmy-tigert/sundial. Each part runs only if needed:
-# no release vX.Y.Z yet / the PPA does not have X.Y.Z yet. Pushes that keep the
-# version do nothing. Both parts use the same source tarball (crates vendored).
+# 26.04), .rpm (Fedora 45) and snap, publish them as GitHub release vX.Y.Z, and
+# upload the source package to ppa:jimmy-tigert/sundial. Each part runs only if
+# needed: no release vX.Y.Z yet / the PPA does not have X.Y.Z yet. Pushes that
+# keep the version do nothing. Both parts use the same source tarball (crates
+# vendored). Release a version: tools/bump_version.sh, commit, push.
 #
-# PPA secrets (the upload is skipped while they are missing):
+# Run by hand (Actions > Packages > Run workflow): a dry run by default, which
+# builds everything and signs the PPA upload but publishes nothing.
+#
+# PPA secrets (the upload is skipped while they are missing; a dry run fails):
 #   PPA_GPG_KEY         armored secret key of the PPA signing key
 #   PPA_GPG_PASSPHRASE  its passphrase
 name: Packages
@@ -12,6 +16,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (build and sign everything, publish nothing)
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -21,6 +30,7 @@ env:
   PRODUCT: Sundial
   PPA: jimmy-tigert/sundial
   PPA_KEY: 0A2490576D1425FF8E251DF28EF51BA4E8350EEA
+  SNAP: true
 
 jobs:
   plan:
@@ -29,17 +39,24 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       release: ${{ steps.v.outputs.release }}
       ppa: ${{ steps.v.outputs.ppa }}
+      dry: ${{ steps.v.outputs.dry }}
+      snap: ${{ steps.v.outputs.snap }}
     steps:
       - uses: actions/checkout@v4
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
           VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           NAME=$(sed -n '1s/^\([^ ]*\) .*/\1/p' debian/changelog)
           echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "snap=$SNAP" >> "$GITHUB_OUTPUT"
+          if [ "$SNAP" = true ]; then
+            SV=$(sed -n "s/^version: *'\{0,1\}\([^']*\)'\{0,1\}$/\1/p" snap/snapcraft.yaml)
+            [ "$SV" = "$VER" ] || { echo "::error::snap/snapcraft.yaml is version $SV, Cargo.toml $VER (use tools/bump_version.sh)"; exit 1; }
+          fi
           if gh release view "v$VER" >/dev/null 2>&1; then REL=false; else REL=true; fi
-          echo "release=$REL" >> "$GITHUB_OUTPUT"
           # Any upload of this upstream version (pending, published, superseded...).
           URL="https://api.launchpad.net/devel/~${PPA%/*}/+archive/ubuntu/${PPA#*/}?ws.op=getPublishedSources&source_name=$NAME&exact_match=true"
           if curl -sf "$URL" | python3 -c 'import json,sys; v=sys.argv[1]; sys.exit(0 if any(e["source_package_version"].startswith(v+"-") for e in json.load(sys.stdin)["entries"]) else 1)' "$VER"; then
@@ -47,8 +64,15 @@ jobs:
           else
             PPA_NEEDED=true
           fi
+          if [ "$DRY" = true ]; then
+            echo "dry run: building and signing everything; release needed $REL, PPA upload needed $PPA_NEEDED" | tee -a "$GITHUB_STEP_SUMMARY"
+            REL=true PPA_NEEDED=true
+          else
+            echo "version $VER: release needed $REL, PPA upload needed $PPA_NEEDED" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "dry=$DRY" >> "$GITHUB_OUTPUT"
+          echo "release=$REL" >> "$GITHUB_OUTPUT"
           echo "ppa=$PPA_NEEDED" >> "$GITHUB_OUTPUT"
-          echo "version $VER: release needed $REL, PPA upload needed $PPA_NEEDED" | tee -a "$GITHUB_STEP_SUMMARY"
 
   source:
     needs: plan
@@ -118,8 +142,23 @@ jobs:
           name: rpm
           path: rpms/*.rpm
 
+  snap:
+    needs: plan
+    if: needs.plan.outputs.release == 'true' && needs.plan.outputs.snap == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: snapcore/action-build@v1
+        id: build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snap
+          path: ${{ steps.build.outputs.snap }}
+
   release:
-    needs: [plan, deb, rpm]
+    needs: [plan, deb, rpm, snap]
+    # The snap job is skipped in repos without a snap of this kind.
+    if: ${{ !cancelled() && needs.deb.result == 'success' && needs.rpm.result == 'success' && needs.snap.result != 'failure' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -131,23 +170,36 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           VER: ${{ needs.plan.outputs.version }}
+          DRY: ${{ needs.plan.outputs.dry }}
         run: |
+          shopt -s nullglob
           NAME=${GITHUB_REPOSITORY#*/}
           cd dist
           # GitHub turns ~ in asset names into a dot; do it first so SHA256SUMS matches.
-          for f in ./*~*; do if [ -e "$f" ]; then mv "$f" "${f//\~/.}"; fi; done
-          sha256sum ./*.deb ./*.rpm > SHA256SUMS
-          cat > notes.md <<EOF
-          ## Install
-
-          **Ubuntu 26.04** (updates come with the system's): \`sudo add-apt-repository ppa:$PPA\`, then \`sudo apt install $NAME\`.
-          Or install the \`.deb\` from this release: \`sudo apt install ./$(ls ./*.deb | head -n 1 | xargs basename)\`
-
-          **Fedora 45**: \`sudo dnf install ./$(ls ./*.rpm | head -n 1 | xargs basename)\`
-
-          Checksums are in SHA256SUMS. Setup and use: see the [README](https://github.com/$GITHUB_REPOSITORY/blob/v$VER/README.md) and the [wiki](https://github.com/$GITHUB_REPOSITORY/wiki).
-          EOF
-          gh release create "v$VER" ./*.deb ./*.rpm SHA256SUMS -R "$GITHUB_REPOSITORY" \
+          for f in ./*~*; do mv "$f" "${f//\~/.}"; done
+          FILES=(./*.deb ./*.rpm ./*.snap)
+          sha256sum "${FILES[@]}" > SHA256SUMS
+          DEB=$(basename ./*.deb) RPM=$(basename ./*.rpm)
+          {
+            echo "## Install"
+            echo
+            echo "**Ubuntu 26.04** (updates come with the system's): \`sudo add-apt-repository ppa:$PPA\`, then \`sudo apt install $NAME\`."
+            echo "Or install the \`.deb\` from this release: \`sudo apt install ./$DEB\`"
+            echo
+            echo "**Fedora 45**: \`sudo dnf install ./$RPM\`"
+            for s in ./*.snap; do
+              echo
+              echo "**Other distros**: the snap (classic confinement; not in the Snap Store yet, so it does not update itself): \`sudo snap install --dangerous --classic ./$(basename "$s")\`"
+            done
+            echo
+            echo "Checksums are in SHA256SUMS. Setup and use: see the [README](https://github.com/$GITHUB_REPOSITORY/blob/v$VER/README.md) and the [wiki](https://github.com/$GITHUB_REPOSITORY/wiki)."
+          } > notes.md
+          cat SHA256SUMS notes.md
+          if [ "$DRY" = true ]; then
+            echo "dry run: release v$VER not created" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release create "v$VER" "${FILES[@]}" SHA256SUMS -R "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "$PRODUCT $VER" --notes-file notes.md
 
   ppa:
@@ -158,6 +210,7 @@ jobs:
     env:
       PPA_GPG_KEY: ${{ secrets.PPA_GPG_KEY }}
       PPA_GPG_PASSPHRASE: ${{ secrets.PPA_GPG_PASSPHRASE }}
+      DRY: ${{ needs.plan.outputs.dry }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -166,6 +219,7 @@ jobs:
           path: src
       - run: |
           if [ -z "$PPA_GPG_KEY" ]; then
+            if [ "$DRY" = true ]; then echo "::error::PPA_GPG_KEY is not set"; exit 1; fi
             echo "::warning::PPA_GPG_KEY is not set: skipping the PPA upload"
             exit 0
           fi
@@ -176,4 +230,8 @@ jobs:
           PASS=$(mktemp) && printf '%s' "$PPA_GPG_PASSPHRASE" > "$PASS"
           GPG_OPTS="--pinentry-mode loopback --passphrase-file $PASS" tools/deb-sign.sh "$PPA_KEY" src/*_source.changes
           rm -f "$PASS"
+          if [ "$DRY" = true ]; then
+            echo "dry run: signed with $PPA_KEY, not uploaded to ppa:$PPA" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           dput -u "ppa:$PPA" src/*_source.changes
