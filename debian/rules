@@ -1,0 +1,42 @@
+#!/usr/bin/make -f
+# Rust crates come from vendor/ in the source tarball: Launchpad builders have no
+# network. tools/deb-source.sh makes that tarball.
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+EXT = sundial@kz6fittycent.github.io
+D = $(CURDIR)/debian/sundial
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	mkdir -p $(CARGO_HOME)
+	printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "%s"\n' \
+		"$(CURDIR)/vendor" > $(CARGO_HOME)/config.toml
+
+override_dh_auto_build:
+	cargo build --release --offline --locked -p sundial -p sundial-agent
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cargo test --release --offline --locked -p sundial-core -p sundial
+endif
+
+override_dh_auto_install:
+	install -D -m 0755 target/release/sundial $(D)/usr/bin/sundial
+	install -D -m 0755 target/release/sundial-agent $(D)/usr/bin/sundial-agent
+	install -d $(D)/usr/share/pam-configs $(D)/etc/xdg/autostart $(D)/usr/share/applications
+	sed 's|/usr/local/bin/sundial|/usr/bin/sundial|' packaging/pam-config > $(D)/usr/share/pam-configs/sundial
+	sed 's|^Exec=.*|Exec=/usr/bin/sundial-agent|' packaging/sundial-agent.desktop \
+		> $(D)/etc/xdg/autostart/sundial-agent.desktop
+	sed 's|^Exec=.*|Exec=/usr/bin/sundial-agent|' packaging/io.github.kz6fittycent.Sundial.desktop \
+		> $(D)/usr/share/applications/io.github.kz6fittycent.Sundial.desktop
+	install -D -m 0644 -t $(D)/usr/share/gnome-shell/extensions/$(EXT) \
+		packaging/gnome-extension/$(EXT)/metadata.json packaging/gnome-extension/$(EXT)/extension.js
+	install -D -m 0644 packaging/config.example.toml $(D)/usr/share/sundial/config.example.toml
+
+# Release builds are stripped by Cargo (profile.release strip = true).
+override_dh_dwz:
+
+override_dh_auto_clean:
+	rm -rf target $(CARGO_HOME)

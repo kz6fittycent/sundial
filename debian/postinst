@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+	getent group sundial-managed >/dev/null || addgroup --system --quiet sundial-managed
+	if [ ! -e /etc/sundial/config.toml ]; then
+		install -d -m 0755 /etc/sundial
+		install -m 0644 /usr/share/sundial/config.example.toml /etc/sundial/config.toml
+	fi
+	# The login check applies only to accounts in the sundial-managed group.
+	pam-auth-update --package
+fi
+
+#DEBHELPER#

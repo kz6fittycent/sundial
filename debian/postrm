@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+remove | purge)
+	# Written by the daemon when a parent turns location on.
+	rm -f /etc/geoclue/conf.d/90-sundial.conf
+	;;
+esac
+if [ "$1" = purge ]; then
+	# Settings, parent logins and usage history. The sundial-managed group stays:
+	# accounts may still be in it.
+	rm -rf /etc/sundial /var/lib/sundial
+fi
+
+#DEBHELPER#

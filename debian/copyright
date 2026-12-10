@@ -1,0 +1,24 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: sundial
+Upstream-Contact: https://github.com/kz6fittycent/sundial/issues
+Source: https://github.com/kz6fittycent/sundial
+
+Files: *
+Copyright: 2026 kz6fittycent
+License: GPL-3.0-or-later
+
+Files: vendor/*
+Copyright: the authors of each crate
+License: various
+ Rust crates bundled for an offline build. Each crate's license is in its
+ directory under vendor/ and in its Cargo.toml (MIT, Apache-2.0 and other
+ GPL-compatible licenses).
+
+License: GPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation, either version 3 of the License, or (at your option)
+ any later version.
+ .
+ On Debian and Ubuntu systems, the full text of the GNU General Public
+ License version 3 can be found in /usr/share/common-licenses/GPL-3.

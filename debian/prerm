@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+# Take the login check out of PAM before its program goes away, or managed accounts
+# could not sign in.
+if [ "$1" = remove ]; then
+	pam-auth-update --package --remove sundial
+fi
+
+#DEBHELPER#

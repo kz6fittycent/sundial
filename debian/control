@@ -1,0 +1,34 @@
+Source: sundial
+Section: admin
+Priority: optional
+Maintainer: kz6fittycent <jimmy.tigert@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+               cargo (>= 1.85),
+               rustc (>= 1.85),
+               libgtk-4-dev,
+               pkgconf
+Standards-Version: 4.7.0
+Homepage: https://github.com/kz6fittycent/sundial
+Vcs-Browser: https://github.com/kz6fittycent/sundial
+Vcs-Git: https://github.com/kz6fittycent/sundial.git
+Rules-Requires-Root: no
+
+Package: sundial
+Architecture: any
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         libpam-modules,
+         libpam-runtime,
+         systemd
+Suggests: geoclue-2.0
+Description: screen time limits for Linux desktop accounts
+ Sundial limits how long a kid's desktop account can be used: a session of
+ active use, then a break, inside allowed hours per weekday. A countdown
+ gives time to save a game before the session ends, and signing in during a
+ break is refused at the login screen.
+ .
+ Parents can add time, lock, change hours and see what was used from Sundial
+ Server (package sundial-server), on the home network or from anywhere.
+ .
+ Works on GNOME, KDE Plasma, Cinnamon, MATE and Xfce. Only accounts in the
+ sundial-managed group are limited.
