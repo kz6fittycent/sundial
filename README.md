@@ -87,23 +87,34 @@ isn't mistaken for walking away. The countdown window needs GTK 4.
 
 ## Install
 
-As a snap (any distro with snapd; classic confinement, because Sundial hooks into sign-in):
+Packages are on the [releases page](https://github.com/kz6fittycent/sundial/releases):
+
+- **Ubuntu 26.04**: from the PPA, so updates come with the system's:
+  `sudo add-apt-repository ppa:jimmy-tigert/sundial && sudo apt install sundial`
+  (or the release's `.deb`: `sudo apt install ./sundial_*.deb`)
+- **Fedora 45**: the release's `.rpm`: `sudo dnf install ./sundial-*.rpm`
+- **Other distros**: the release's snap, which needs classic confinement because Sundial hooks into
+  sign-in. It isn't in the Snap Store yet, so it doesn't update itself:
+  `sudo snap install --dangerous --classic ./sundial_*.snap`
+
+The `.deb` and `.rpm` put the login check, the agent autostart entry, the GNOME Shell extension and the
+`sundial` service in place, and take the login check out first on removal. Purging the `.deb` also deletes
+`/etc/sundial` and `/var/lib/sundial`. Then, with any of them:
 
 ```sh
-sudo snap install sundial --classic
 sudoedit /etc/sundial/config.toml      # set the account name and hours
 sudo sundial check-config              # prints each day's window
-sudo snap restart sundial
+sudo systemctl restart sundial    # snap: sudo snap restart sundial
 sudo sundial passwd mom                # parent login for the web page
 sudo sundial passwd dad
 ```
 
-Installing adds the login check, the agent autostart entry and the GNOME Shell extension; removing the snap
-takes them out again. `/etc/sundial`, `/var/lib/sundial` and the `sundial-managed` group are kept, so a
+With the snap, installing adds the login check, the agent autostart entry and the GNOME Shell extension;
+removing the snap takes them out again. `/etc/sundial`, `/var/lib/sundial` and the `sundial-managed` group are kept, so a
 reinstall keeps parent logins and history. The daemon runs as the `sundial.daemon` service
 (`sudo snap logs sundial`).
 
-The login check is a static copy of `sundial` at `/usr/local/sbin/sundial-check-login`, so signing in never
+In the snap, the login check is a static copy of `sundial` at `/usr/local/sbin/sundial-check-login`, so signing in never
 depends on the snap being mounted, and SELinux lets the display manager run it. Where it hooks in:
 
 - **Debian, Ubuntu and derivatives**: a `pam-auth-update` profile, which covers every kind of login.
