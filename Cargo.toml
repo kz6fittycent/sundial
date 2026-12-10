@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/sundial-core", "crates/sundial-link", "crates/sundial-web", "crates/sundial", "crates/sundial-agent", "crates/sundial-app"]
 
 [workspace.package]
-version = "0.3.2"
+version = "0.4.0"
 edition = "2024"
 # Ubuntu 26.04's Rust, which builds the PPA packages; cargo update stays within it.
 rust-version = "1.93"
