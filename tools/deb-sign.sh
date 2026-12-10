@@ -2,6 +2,7 @@
 # Sign source packages from tools/deb-source.sh for a PPA upload. Runs on the
 # host (where the key is), not in the dev container: what debsign does, with only
 # gpg and python3. Usage: tools/deb-sign.sh KEYID FILE_source.changes...
+# GPG_OPTS adds gpg options (CI: --pinentry-mode loopback --passphrase-file F).
 set -eu
 KEY=$1
 shift
@@ -15,7 +16,7 @@ for CHANGES in "$@"; do
 			exit 1
 		fi
 	done
-	gpg --batch --yes -u "$KEY" --digest-algo SHA512 --clearsign -o "$DSC.asc" "$DSC"
+	gpg --batch --yes ${GPG_OPTS:-} -u "$KEY" --digest-algo SHA512 --clearsign -o "$DSC.asc" "$DSC"
 	mv "$DSC.asc" "$DSC"
 	# The .changes lists the .dsc's size and hashes; the signature changed both.
 	python3 -I - "$CHANGES" "$DSC" <<'EOF'
@@ -37,7 +38,7 @@ for line in open(changes).read().split("\n"):
     out.append(line)
 open(changes, "w").write("\n".join(out))
 EOF
-	gpg --batch --yes -u "$KEY" --digest-algo SHA512 --clearsign -o "$CHANGES.asc" "$CHANGES"
+	gpg --batch --yes ${GPG_OPTS:-} -u "$KEY" --digest-algo SHA512 --clearsign -o "$CHANGES.asc" "$CHANGES"
 	mv "$CHANGES.asc" "$CHANGES"
 	gpg --verify "$DSC" 2>&1 | grep -E 'Good signature|BAD' || true
 	gpg --verify "$CHANGES" 2>&1 | grep -E 'Good signature|BAD' || true

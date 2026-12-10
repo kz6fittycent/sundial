@@ -2,7 +2,7 @@
 # Build the Debian source package for the PPA (Launchpad builds the binaries).
 # Run in the dev container from the repo: devbox tools/deb-source.sh [-k KEYID]
 # The upstream tarball is the committed tree plus vendor/ (all Rust crates), because
-# Launchpad builders have no network. debian/ must be committed. Output: ../deb-out/
+# Launchpad builders have no network. Output: ../deb-out/ (or $OUT).
 set -eu
 KEY=""
 [ "${1:-}" = "-k" ] && KEY=$2
@@ -11,10 +11,12 @@ cd "$ROOT"
 NAME=$(dpkg-parsechangelog -S Source)
 UPSTREAM=$(dpkg-parsechangelog -S Version | sed 's/-[^-]*$//')
 grep -q "^version = \"$UPSTREAM\"" Cargo.toml || { echo "Cargo.toml is not version $UPSTREAM" >&2; exit 1; }
-OUT=$(dirname "$ROOT")/deb-out
+OUT=${OUT:-$(dirname "$ROOT")/deb-out}
 WORK=$OUT/$NAME-$UPSTREAM
 rm -rf "$WORK" && mkdir -p "$OUT"
 git archive --prefix="$NAME-$UPSTREAM/" HEAD | tar -x -C "$OUT"
+# debian/ from the working tree: CI writes the changelog entry without committing.
+rm -rf "$WORK/debian" && cp -a debian "$WORK/"
 # cargo vendor prints the source replacement (crates.io and any git crates);
 # debian/rules points it at the unpacked vendor/.
 (cd "$WORK" && cargo vendor --locked --versioned-dirs vendor > .cargo-vendor.toml)

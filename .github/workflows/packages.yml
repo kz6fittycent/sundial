@@ -1,0 +1,177 @@
+# On a push to master with a new version in Cargo.toml: build the .deb (Ubuntu
+# 26.04) and .rpm (Fedora 45), publish them as GitHub release vX.Y.Z, and upload
+# the source package to ppa:jimmy-tigert/sundial. Each part runs only if needed:
+# no release vX.Y.Z yet / the PPA does not have X.Y.Z yet. Pushes that keep the
+# version do nothing. Both parts use the same source tarball (crates vendored).
+#
+# PPA secrets (the upload is skipped while they are missing):
+#   PPA_GPG_KEY         armored secret key of the PPA signing key
+#   PPA_GPG_PASSPHRASE  its passphrase
+name: Packages
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: packages
+  cancel-in-progress: false
+env:
+  PRODUCT: Sundial
+  PPA: jimmy-tigert/sundial
+  PPA_KEY: 0A2490576D1425FF8E251DF28EF51BA4E8350EEA
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+      ppa: ${{ steps.v.outputs.ppa }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          NAME=$(sed -n '1s/^\([^ ]*\) .*/\1/p' debian/changelog)
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VER" >/dev/null 2>&1; then REL=false; else REL=true; fi
+          echo "release=$REL" >> "$GITHUB_OUTPUT"
+          # Any upload of this upstream version (pending, published, superseded...).
+          URL="https://api.launchpad.net/devel/~${PPA%/*}/+archive/ubuntu/${PPA#*/}?ws.op=getPublishedSources&source_name=$NAME&exact_match=true"
+          if curl -sf "$URL" | python3 -c 'import json,sys; v=sys.argv[1]; sys.exit(0 if any(e["source_package_version"].startswith(v+"-") for e in json.load(sys.stdin)["entries"]) else 1)' "$VER"; then
+            PPA_NEEDED=false
+          else
+            PPA_NEEDED=true
+          fi
+          echo "ppa=$PPA_NEEDED" >> "$GITHUB_OUTPUT"
+          echo "version $VER: release needed $REL, PPA upload needed $PPA_NEEDED" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  source:
+    needs: plan
+    if: needs.plan.outputs.release == 'true' || needs.plan.outputs.ppa == 'true'
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    steps:
+      - run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates cargo rustc dpkg-dev debhelper xz-utils >/dev/null
+      - uses: actions/checkout@v4
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          tools/ci-versions.sh
+          OUT=$GITHUB_WORKSPACE/out tools/deb-source.sh
+          rm -rf out/*/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: out/
+
+  deb:
+    needs: [plan, source]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: source
+          path: src
+      - run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential dpkg-dev devscripts equivs >/dev/null
+          cd src
+          dpkg-source -x ./*.dsc build
+          cd build
+          mk-build-deps -i -r -t 'apt-get install -y -qq --no-install-recommends' debian/control >/dev/null
+          dpkg-buildpackage -b -us -uc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: src/*.deb
+
+  rpm:
+    needs: [plan, source]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf install -y -q git rpm-build 'dnf-command(builddep)'
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: source
+          path: src
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          tools/ci-versions.sh
+          mkdir -p ~/rpmbuild/SOURCES
+          cp src/*.orig.tar.xz ~/rpmbuild/SOURCES/
+          dnf builddep -y -q rpm/*.spec
+          rpmbuild -ba rpm/*.spec
+          mkdir -p rpms && cp ~/rpmbuild/RPMS/*/*.rpm rpms/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: rpms/*.rpm
+
+  release:
+    needs: [plan, deb, rpm]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.plan.outputs.version }}
+        run: |
+          NAME=${GITHUB_REPOSITORY#*/}
+          cd dist
+          sha256sum ./*.deb ./*.rpm > SHA256SUMS
+          cat > notes.md <<EOF
+          ## Install
+
+          **Ubuntu 26.04** (updates come with the system's): \`sudo add-apt-repository ppa:$PPA\`, then \`sudo apt install $NAME\`.
+          Or install the \`.deb\` from this release: \`sudo apt install ./$(ls ./*.deb | head -n 1 | xargs basename)\`
+
+          **Fedora 45**: \`sudo dnf install ./$(ls ./*.rpm | head -n 1 | xargs basename)\`
+
+          Checksums are in SHA256SUMS. Setup and use: see the [README](https://github.com/$GITHUB_REPOSITORY/blob/v$VER/README.md) and the [wiki](https://github.com/$GITHUB_REPOSITORY/wiki).
+          EOF
+          gh release create "v$VER" ./*.deb ./*.rpm SHA256SUMS -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$PRODUCT $VER" --notes-file notes.md
+
+  ppa:
+    needs: [plan, source]
+    if: needs.plan.outputs.ppa == 'true'
+    runs-on: ubuntu-24.04
+    container: ubuntu:26.04
+    env:
+      PPA_GPG_KEY: ${{ secrets.PPA_GPG_KEY }}
+      PPA_GPG_PASSPHRASE: ${{ secrets.PPA_GPG_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: source
+          path: src
+      - run: |
+          if [ -z "$PPA_GPG_KEY" ]; then
+            echo "::warning::PPA_GPG_KEY is not set: skipping the PPA upload"
+            exit 0
+          fi
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gnupg dput python3 >/dev/null
+          export GNUPGHOME=$(mktemp -d)
+          printf '%s\n' "$PPA_GPG_KEY" | gpg --batch --import
+          PASS=$(mktemp) && printf '%s' "$PPA_GPG_PASSPHRASE" > "$PASS"
+          GPG_OPTS="--pinentry-mode loopback --passphrase-file $PASS" tools/deb-sign.sh "$PPA_KEY" src/*_source.changes
+          rm -f "$PASS"
+          dput -u "ppa:$PPA" src/*_source.changes
