@@ -135,7 +135,7 @@ jobs:
           NAME=${GITHUB_REPOSITORY#*/}
           cd dist
           # GitHub turns ~ in asset names into a dot; do it first so SHA256SUMS matches.
-          for f in ./*~*; do [ -e "$f" ] && mv "$f" "${f//\~/.}"; done
+          for f in ./*~*; do if [ -e "$f" ]; then mv "$f" "${f//\~/.}"; fi; done
           sha256sum ./*.deb ./*.rpm > SHA256SUMS
           cat > notes.md <<EOF
           ## Install
