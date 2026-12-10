@@ -16,6 +16,7 @@ for CHANGES in "$@"; do
 			exit 1
 		fi
 	done
+	# shellcheck disable=SC2086 # GPG_OPTS is several options
 	gpg --batch --yes ${GPG_OPTS:-} -u "$KEY" --digest-algo SHA512 --clearsign -o "$DSC.asc" "$DSC"
 	mv "$DSC.asc" "$DSC"
 	# The .changes lists the .dsc's size and hashes; the signature changed both.
@@ -38,6 +39,7 @@ for line in open(changes).read().split("\n"):
     out.append(line)
 open(changes, "w").write("\n".join(out))
 EOF
+	# shellcheck disable=SC2086 # GPG_OPTS is several options
 	gpg --batch --yes ${GPG_OPTS:-} -u "$KEY" --digest-algo SHA512 --clearsign -o "$CHANGES.asc" "$CHANGES"
 	mv "$CHANGES.asc" "$CHANGES"
 	gpg --verify "$DSC" 2>&1 | grep -E 'Good signature|BAD' || true
