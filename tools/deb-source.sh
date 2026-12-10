@@ -15,7 +15,9 @@ OUT=$(dirname "$ROOT")/deb-out
 WORK=$OUT/$NAME-$UPSTREAM
 rm -rf "$WORK" && mkdir -p "$OUT"
 git archive --prefix="$NAME-$UPSTREAM/" HEAD | tar -x -C "$OUT"
-(cd "$WORK" && cargo vendor --locked --versioned-dirs vendor >/dev/null)
+# cargo vendor prints the source replacement (crates.io and any git crates);
+# debian/rules points it at the unpacked vendor/.
+(cd "$WORK" && cargo vendor --locked --versioned-dirs vendor > .cargo-vendor.toml)
 # The orig tarball leaves debian/ out; dpkg-source adds it as debian.tar.xz.
 tar -C "$OUT" --exclude="$NAME-$UPSTREAM/debian" --sort=name --owner=0 --group=0 --numeric-owner \
 	-cJf "$OUT/${NAME}_$UPSTREAM.orig.tar.xz" "$NAME-$UPSTREAM"
