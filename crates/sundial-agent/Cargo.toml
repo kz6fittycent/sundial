@@ -3,6 +3,7 @@ name = "sundial-agent"
 description = "Sundial's in-session helper: time-left notices and the countdown window"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

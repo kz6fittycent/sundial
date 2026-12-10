@@ -3,6 +3,7 @@ name = "sundial"
 description = "Screen time limits for Linux desktop accounts, with a LAN parent page"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 

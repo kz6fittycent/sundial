@@ -113,6 +113,9 @@ async fn connect(server: &str, pin: Option<&str>) -> Result<Ws> {
     let connector = match pin {
         None => None,
         Some(pin) => {
+            // ring has no post-quantum key exchange (rustls 0.23.48 deprecates it for that);
+            // moving to aws-lc-rs is a separate decision (C build in every package).
+            #[allow(deprecated)]
             let provider = Arc::new(rustls::crypto::ring::default_provider());
             let cfg = rustls::ClientConfig::builder_with_provider(provider.clone())
                 .with_safe_default_protocol_versions()?
@@ -125,6 +128,9 @@ async fn connect(server: &str, pin: Option<&str>) -> Result<Ws> {
             Some(Connector::Rustls(Arc::new(cfg)))
         }
     };
+    // ring has no post-quantum key exchange (rustls 0.23.48 deprecates it for that);
+    // moving to aws-lc-rs is a separate decision (C build in every package).
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let limits = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE))

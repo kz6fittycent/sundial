@@ -44,6 +44,9 @@ pub async fn serve(daemon: Shared, listen: &str) -> Result<()> {
     let addr: SocketAddr = listen
         .parse()
         .with_context(|| format!("bad web listen address {listen:?}"))?;
+    // ring has no post-quantum key exchange (rustls 0.23.48 deprecates it for that);
+    // moving to aws-lc-rs is a separate decision (C build in every package).
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let files = sundial_link::tls::ensure_cert(
         Path::new("/var/lib/sundial/tls"),

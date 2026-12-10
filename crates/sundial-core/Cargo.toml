@@ -3,6 +3,7 @@ name = "sundial-core"
 description = "Sundial rules engine: schedules, session/break accounting, parent overrides"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
