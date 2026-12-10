@@ -24,6 +24,9 @@ before the session ends. Parents can change things from a phone on the home netw
   titles are kept, along with a 7-day summary. The agent reads the focused window on GNOME, Plasma,
   Cinnamon, MATE and Xfce; the page warns if tracking stops (extension turned off, agent closed).
 - **CLI** for the same overrides over SSH: `sudo sundial grant kid 30`.
+- **[Sundial Server](https://github.com/kz6fittycent/sundial-server)** (optional, self-hosted): manage the
+  computer from anywhere, with several computers and parents, two-factor sign-in and location. The computer
+  connects out to it, and its limits keep working when the server can't be reached.
 
 ## Screenshots
 
@@ -128,7 +131,7 @@ Tested on Ubuntu 26.04 and Fedora 45 (SELinux labels applied, no denials).
 
 ### From source
 
-Build (Rust 1.88+, GTK 4 development files):
+Build (Rust 1.93+, GTK 4 development files):
 
 ```sh
 sudo apt install libgtk-4-dev
@@ -210,6 +213,8 @@ sudo sundial allow-until kid 21:30
 sudo sundial lock kid                   # 5 min countdown, locked until tomorrow's start
 sudo sundial lock kid --now --until 18:00
 sudo sundial clear kid                  # drop parent overrides
+sudo sundial pair ADDRESS CODE          # connect to a Sundial Server (code from its Computers tab)
+sudo sundial unpair                     # disconnect; limits stay in force
 ```
 
 `status` also shows what's in front now and today's activity totals.
@@ -226,6 +231,14 @@ sudo sundial clear kid                  # drop parent overrides
 - Activity records window titles of the managed account, kept for 14 days in `/var/lib/sundial/state.json`
   (root only). Turn it off per account with `track_activity = false`.
 - Parent actions and enforcement are logged to the journal (`journalctl -u sundial`) and shown on the page.
+
+## Releasing
+
+`devbox tools/bump_version.sh` (or plain `tools/bump_version.sh` with Rust installed; it updates Cargo.toml,
+Cargo.lock and the snap's version), commit and push to master. The Packages workflow then builds the `.deb`
+(Ubuntu 26.04), `.rpm` (Fedora 45) and snap, publishes GitHub release vX.Y.Z and uploads the source package to
+`ppa:jimmy-tigert/sundial`. Every other push to master builds and signs them as a dry run, publishing nothing.
+`rust-version` (1.93, Ubuntu 26.04's Rust) keeps `cargo update` within what the PPA can build.
 
 ## License
 
