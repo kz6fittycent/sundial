@@ -42,7 +42,7 @@ jobs:
       dry: ${{ steps.v.outputs.dry }}
       snap: ${{ steps.v.outputs.snap }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
@@ -86,13 +86,13 @@ jobs:
       - run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates cargo rustc dpkg-dev debhelper xz-utils >/dev/null
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           tools/ci-versions.sh
           OUT=$GITHUB_WORKSPACE/out tools/deb-source.sh
           rm -rf out/*/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: source
           path: out/
@@ -103,7 +103,7 @@ jobs:
     runs-on: ubuntu-24.04
     container: ubuntu:26.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: source
           path: src
@@ -115,7 +115,7 @@ jobs:
           cd build
           DEBIAN_FRONTEND=noninteractive apt-get build-dep -y -qq --no-install-recommends . >/dev/null
           dpkg-buildpackage -b -us -uc
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb
           path: src/*.deb
@@ -127,8 +127,8 @@ jobs:
     container: registry.fedoraproject.org/fedora:45
     steps:
       - run: dnf install -y -q git rpm-build 'dnf-command(builddep)'
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: source
           path: src
@@ -140,7 +140,7 @@ jobs:
           dnf builddep -y -q rpm/*.spec
           rpmbuild -ba rpm/*.spec
           mkdir -p rpms && cp ~/rpmbuild/RPMS/*/*.rpm rpms/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rpm
           path: rpms/*.rpm
@@ -150,10 +150,10 @@ jobs:
     if: needs.plan.outputs.release == 'true' && needs.plan.outputs.snap == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: snapcore/action-build@v1
         id: build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: snap
           path: ${{ steps.build.outputs.snap }}
@@ -166,7 +166,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
@@ -215,8 +215,8 @@ jobs:
       PPA_GPG_PASSPHRASE: ${{ secrets.PPA_GPG_PASSPHRASE }}
       DRY: ${{ needs.plan.outputs.dry }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: source
           path: src
