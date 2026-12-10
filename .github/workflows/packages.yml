@@ -1,9 +1,9 @@
-# On a push to master with a new version in Cargo.toml: build the .deb (Ubuntu
-# 26.04), .rpm (Fedora 45) and snap, publish them as GitHub release vX.Y.Z, and
-# upload the source package to ppa:jimmy-tigert/sundial. Each part runs only if
-# needed: no release vX.Y.Z yet / the PPA does not have X.Y.Z yet. Pushes that
-# keep the version do nothing. Both parts use the same source tarball (crates
-# vendored). Release a version: tools/bump_version.sh, commit, push.
+# On every push to master: build the .deb (Ubuntu 26.04), .rpm (Fedora 45) and
+# snap, and sign the PPA source package. With a new version in Cargo.toml,
+# publish them as GitHub release vX.Y.Z and upload to ppa:jimmy-tigert/sundial
+# (each only if not done yet). Otherwise it is a dry run: nothing is published.
+# Both use the same source tarball (crates vendored).
+# Release a version: devbox tools/bump_version.sh, commit, push.
 #
 # Run by hand (Actions > Packages > Run workflow): a dry run by default, which
 # builds everything and signs the PPA upload but publishes nothing.
@@ -64,8 +64,11 @@ jobs:
           else
             PPA_NEEDED=true
           fi
+          # Nothing to publish: build and sign anyway, so a broken package shows on
+          # the push that broke it, not on release day.
+          if [ "$REL" = false ] && [ "$PPA_NEEDED" = false ]; then DRY=true; fi
           if [ "$DRY" = true ]; then
-            echo "dry run: building and signing everything; release needed $REL, PPA upload needed $PPA_NEEDED" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "dry run: building and signing everything, publishing nothing (version $VER; release needed $REL, PPA upload needed $PPA_NEEDED)" | tee -a "$GITHUB_STEP_SUMMARY"
             REL=true PPA_NEEDED=true
           else
             echo "version $VER: release needed $REL, PPA upload needed $PPA_NEEDED" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -106,11 +109,11 @@ jobs:
           path: src
       - run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential dpkg-dev devscripts equivs >/dev/null
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential dpkg-dev >/dev/null
           cd src
           dpkg-source -x ./*.dsc build
           cd build
-          mk-build-deps -i -r -t 'apt-get install -y -qq --no-install-recommends' debian/control >/dev/null
+          DEBIAN_FRONTEND=noninteractive apt-get build-dep -y -qq --no-install-recommends . >/dev/null
           dpkg-buildpackage -b -us -uc
       - uses: actions/upload-artifact@v4
         with:
